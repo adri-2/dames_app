@@ -1,0 +1,75 @@
+version: '3.8'
+
+# ================================================================
+# Dames Françaises — Docker Compose
+# Pour déploiement VPS avec Supabase Cloud (recommandé)
+# ou Supabase Self-Hosted (avancé)
+# ================================================================
+
+services:
+
+  # ── Option A : Supabase Cloud ──────────────────────────────────
+  # Aucun service à héberger côté serveur.
+  # L'app Flutter se connecte directement à supabase.com.
+  # Ce fichier sert uniquement à héberger un éventuel serveur
+  # de notifications push ou de webhooks custom.
+
+  # ── Webhook / Notification server (optionnel) ─────────────────
+  notifications:
+    build:
+      context: ./server
+      dockerfile: Dockerfile
+    environment:
+      PORT: 3001
+      SUPABASE_URL: ${SUPABASE_URL}
+      SUPABASE_SERVICE_KEY: ${SUPABASE_SERVICE_KEY}
+      NODE_ENV: production
+    ports:
+      - "3001:3001"
+    restart: unless-stopped
+    healthcheck:
+      test: ["CMD", "wget", "-qO-", "http://localhost:3001/health"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+
+  # ── Nginx reverse proxy ───────────────────────────────────────
+  nginx:
+    image: nginx:alpine
+    ports:
+      - "80:80"
+      - "443:443"
+    volumes:
+      - ./docker/nginx.conf:/etc/nginx/nginx.conf:ro
+      - ./docker/ssl:/etc/nginx/ssl:ro
+    depends_on:
+      - notifications
+    restart: unless-stopped
+
+# ── Option B : Supabase Self-Hosted (avancé) ──────────────────
+# Décommenter si vous voulez héberger Supabase vous-même.
+# Nécessite au moins 4 Go de RAM sur votre VPS.
+#
+#  supabase-db:
+#    image: supabase/postgres:15.1.0.54
+#    environment:
+#      POSTGRES_PASSWORD: ${DB_PASSWORD}
+#      POSTGRES_DB: postgres
+#    volumes:
+#      - postgres_data:/var/lib/postgresql/data
+#      - ./supabase/migrations:/docker-entrypoint-initdb.d
+#    ports:
+#      - "5432:5432"
+#    restart: unless-stopped
+#
+#  supabase-kong:
+#    image: kong:2.8.1
+#    environment:
+#      KONG_DATABASE: "off"
+#      KONG_DECLARATIVE_CONFIG: /home/kong/kong.yml
+#    ports:
+#      - "8000:8000"
+#    restart: unless-stopped
+
+volumes:
+  postgres_data:
